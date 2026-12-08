@@ -22,21 +22,30 @@ def _extract_token(
     request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
 ) -> str:
+    # 1. HTTPBearer credentials
     if credentials and credentials.scheme.lower() == "bearer" and credentials.credentials:
         return credentials.credentials.strip()
-    # Explicit fallback for serverless proxies forwarding Authorization / X-Forwarded-Authorization
+    # 2. Authorization / X-Forwarded-Authorization headers
     for header_name in ("authorization", "x-forwarded-authorization"):
         raw_auth = request.headers.get(header_name, "").strip()
         if raw_auth.lower().startswith("bearer "):
             token = raw_auth[7:].strip()
             if token:
                 return token
-    # Support SSE EventSource token query param only for GET /api/agent/stream if header is unavailable
-    if request.url.path.endswith("/api/agent/stream"):
-        query_token = request.query_params.get("token")
-        if query_token:
-            return query_token.strip()
-    logger.warning("401 on %s: missing Bearer token in Authorization header", request.url.path)
+        elif raw_auth and raw_auth.count(".") == 2:
+            return raw_auth
+    # 3. X-Auth-Token header (survives proxies that strip Authorization)
+    x_auth = request.headers.get("x-auth-token", "").strip()
+    if x_auth:
+        if x_auth.lower().startswith("bearer "):
+            x_auth = x_auth[7:].strip()
+        if x_auth:
+            return x_auth
+    # 4. Query parameter fallback for SSE / polling
+    query_token = request.query_params.get("token", "").strip()
+    if query_token:
+        return query_token
+    logger.warning("401 on %s: missing Bearer / X-Auth-Token credentials", request.url.path)
     raise HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Authentication credentials were not provided.",

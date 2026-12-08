@@ -50,8 +50,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [clearSession]);
 
   const login = async (email: string, password: string): Promise<User> => {
-    const res = await api.post<AuthResponse>('/auth/login', { email, password });
-    setStoredToken(res.data.access_token);
+    const res = await api.post<AuthResponse & { token?: string }>('/auth/login', {
+      email,
+      password,
+    });
+    const token = res.data.access_token || res.data.token;
+    if (!token) {
+      throw new Error('Authentication succeeded but no token was returned by the server.');
+    }
+    setStoredToken(token);
     setUser(res.data.user);
     return res.data.user;
   };
@@ -62,13 +69,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     password: string,
     confirmPassword: string
   ): Promise<User> => {
-    const res = await api.post<AuthResponse>('/auth/register', {
+    const res = await api.post<AuthResponse & { token?: string }>('/auth/register', {
       full_name: fullName,
       email,
       password,
       confirm_password: confirmPassword,
     });
-    setStoredToken(res.data.access_token);
+    const token = res.data.access_token || res.data.token;
+    if (!token) {
+      throw new Error('Registration succeeded but no token was returned by the server.');
+    }
+    setStoredToken(token);
     setUser(res.data.user);
     return res.data.user;
   };

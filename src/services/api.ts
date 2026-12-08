@@ -9,7 +9,11 @@ export function setUnauthorizedHandler(handler: () => void): void {
 }
 
 export function getStoredToken(): string | null {
-  return localStorage.getItem(TOKEN_STORAGE_KEY);
+  return (
+    localStorage.getItem(TOKEN_STORAGE_KEY) ||
+    localStorage.getItem('access_token') ||
+    localStorage.getItem('token')
+  );
 }
 
 export function setStoredToken(token: string | null): void {
@@ -17,6 +21,8 @@ export function setStoredToken(token: string | null): void {
     localStorage.setItem(TOKEN_STORAGE_KEY, token);
   } else {
     localStorage.removeItem(TOKEN_STORAGE_KEY);
+    localStorage.removeItem('access_token');
+    localStorage.removeItem('token');
   }
 }
 
@@ -29,6 +35,7 @@ api.interceptors.request.use((config) => {
   const token = getStoredToken();
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
+    config.headers['X-Auth-Token'] = token;
   }
   return config;
 });

@@ -120,3 +120,16 @@ def test_jwt_secret_env_alias_and_cross_container_db_fallback(client, monkeypatc
         headers={"X-Forwarded-Authorization": f"Bearer {admin_no_env['access_token']}"},
     )
     assert res_forwarded.status_code == 200
+
+    # 4. X-Auth-Token and ?token= query param fallbacks work on /api/auth/me and /api/agent/logs
+    res_x_auth = client.get(
+        "/api/auth/me",
+        headers={"X-Auth-Token": admin_no_env["access_token"]},
+    )
+    assert res_x_auth.status_code == 200
+
+    res_query_token = client.get(
+        "/api/agent/logs",
+        params={"token": admin_no_env["access_token"]},
+    )
+    assert res_query_token.status_code == 200
