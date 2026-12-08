@@ -57,7 +57,10 @@ def register_analyst(payload: RegisterRequest, request: Request) -> AuthResponse
             """,
             (payload.full_name, email, pw_hash, UserRole.SECURITY_ANALYST.value, now),
         )
-        user_id = int(cursor.lastrowid)
+        inserted_row = conn.execute(
+            "SELECT id FROM users WHERE email = ?", (email,)
+        ).fetchone()
+        user_id = int(inserted_row["id"]) if inserted_row else int(cursor.lastrowid)
 
         record_audit_event(
             conn,
@@ -140,20 +143,20 @@ def login(payload: LoginRequest, request: Request) -> AuthResponse:
         )
 
     token, _, expire_minutes = create_access_token(
-        user_id=user_row["id"],
-        email=user_row["email"],
-        role=user_row["role"],
+        user_id=int(user_row["id"]),
+        email=str(user_row["email"]),
+        role=str(user_row["role"]),
     )
     return AuthResponse(
         access_token=token,
         expires_in_minutes=expire_minutes,
         user=UserPublic(
-            id=user_row["id"],
-            name=user_row["name"],
-            email=user_row["email"],
-            role=user_row["role"],
-            is_seeded_admin=bool(user_row["is_seeded_admin"]),
-            created_at=user_row["created_at"],
+            id=int(user_row["id"]),
+            name=str(user_row["name"]),
+            email=str(user_row["email"]),
+            role=str(user_row["role"]),
+            is_seeded_admin=bool(int(user_row["is_seeded_admin"] or 0)),
+            created_at=str(user_row["created_at"]),
         ),
     )
 

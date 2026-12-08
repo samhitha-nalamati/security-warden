@@ -99,7 +99,7 @@ class TursoCursorWrapper:
         desc = getattr(self._cursor, "description", None)
         if not desc:
             return []
-        return [col[0] for col in desc]
+        return [col if isinstance(col, str) else col[0] for col in desc]
 
     def _wrap_row(self, row: Any) -> TursoRow | None:
         if row is None:
@@ -231,16 +231,6 @@ def connect_db() -> sqlite3.Connection | TursoConnectionWrapper:
         except Exception:
             pass
         return conn
-
-    db_path = get_db_path()
-    parent = os.path.dirname(os.path.abspath(db_path))
-    if parent:
-        os.makedirs(parent, exist_ok=True)
-    conn = sqlite3.connect(db_path, check_same_thread=False)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON;")
-    return conn
-
 
     db_path = get_db_path()
     parent = os.path.dirname(os.path.abspath(db_path))

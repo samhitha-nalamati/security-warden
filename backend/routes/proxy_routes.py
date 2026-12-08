@@ -127,9 +127,10 @@ async def stream_agent_logs(
 
     async def event_generator():
         with get_db() as conn:
-            latest = conn.execute(
+            latest_row = conn.execute(
                 "SELECT COALESCE(MAX(id), 0) AS max_id FROM agent_narration_logs"
-            ).fetchone()["max_id"]
+            ).fetchone()
+            latest = int(latest_row["max_id"] or 0) if latest_row else 0
         last_id = max(0, latest - 10)
 
         # Send up to 8 heartbeats/polls then let EventSource reconnect cleanly (serverless-friendly)

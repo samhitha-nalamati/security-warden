@@ -121,7 +121,7 @@ def get_current_user(token: str = Depends(_extract_token)) -> dict[str, Any]:
         "name": str(user_row["name"]),
         "email": str(user_row["email"]),
         "role": str(user_row["role"]),
-        "is_seeded_admin": bool(int(user_row["is_seeded_admin"])),
+        "is_seeded_admin": bool(int(user_row["is_seeded_admin"] or 0)),
         "created_at": str(user_row["created_at"]),
         "jti": str(jti),
         "exp": datetime.fromtimestamp(int(payload["exp"]), tz=timezone.utc).isoformat(),

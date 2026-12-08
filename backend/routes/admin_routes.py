@@ -164,7 +164,8 @@ def create_analyst(
             """,
             (display_name, email, hash_password(payload.password), UserRole.SECURITY_ANALYST.value, now),
         )
-        new_id = int(cursor.lastrowid)
+        inserted = conn.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
+        new_id = int(inserted["id"]) if inserted else int(cursor.lastrowid)
 
         record_audit_event(
             conn,
