@@ -86,3 +86,37 @@ def test_logout_revokes_jwt_token(client):
 
     me_after = client.get("/api/auth/me", headers=headers)
     assert me_after.status_code == 401
+
+
+def test_jwt_secret_env_alias_and_cross_container_db_fallback(client, monkeypatch):
+    from backend import auth as auth_mod
+
+    # 1. JWT_SECRET alias works when JWT_SECRET_KEY is empty
+    monkeypatch.setenv("JWT_SECRET_KEY", "")
+    monkeypatch.setenv("JWT_SECRET", "alias-secret-from-vercel-env-at-least-32-chars")
+    admin = login_admin(client)
+    res_alias = client.get(
+        "/api/admin/users",
+        headers={"Authorization": f"Bearer {admin['access_token']}"},
+    )
+    assert res_alias.status_code == 200
+
+    # 2. When neither JWT_SECRET_KEY nor JWT_SECRET is set, DB-backed fallback persists across containers
+    monkeypatch.setenv("JWT_SECRET", "")
+    auth_mod._DB_FALLBACK_CACHE.clear()
+    admin_no_env = login_admin(client)
+
+    # Simulate fresh serverless container with empty in-memory cache
+    auth_mod._DB_FALLBACK_CACHE.clear()
+    res_admin = client.get(
+        "/api/admin/users",
+        headers={"Authorization": f"Bearer {admin_no_env['access_token']}"},
+    )
+    assert res_admin.status_code == 200
+
+    # 3. X-Forwarded-Authorization fallback also preserves Bearer tokens
+    res_forwarded = client.get(
+        "/api/threats",
+        headers={"X-Forwarded-Authorization": f"Bearer {admin_no_env['access_token']}"},
+    )
+    assert res_forwarded.status_code == 200

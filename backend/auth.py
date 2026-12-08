@@ -2,6 +2,7 @@
 
 from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
+from typing import Any
 import os
 import re
 import secrets
@@ -9,13 +10,17 @@ import threading
 import time
 import uuid
 
+from dotenv import load_dotenv
 import jwt
 from passlib.context import CryptContext
 
+load_dotenv()
+
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
-# Ephemeral fallback only for local unconfigured dev/tests; never a static hardcoded literal.
-_RUNTIME_FALLBACK_SECRET = secrets.token_urlsafe(48)
+# Cached DB-backed JWT fallback secret keyed by active DB target so serverless containers share one secret.
+_DB_FALLBACK_CACHE: dict[tuple[Any, str], str] = {}
+_SECRET_LOCK = threading.Lock()
 
 PASSWORD_POLICY_REGEX = re.compile(
     r"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,128}$"
@@ -23,9 +28,57 @@ PASSWORD_POLICY_REGEX = re.compile(
 
 
 def get_jwt_secret() -> str:
-    """Return JWT signing secret from environment or runtime fallback."""
-    secret = os.getenv("JWT_SECRET_KEY", "").strip()
-    return secret if secret else _RUNTIME_FALLBACK_SECRET
+    """Return JWT signing secret from JWT_SECRET_KEY / JWT_SECRET env or DB-backed fallback."""
+    secret = os.getenv("JWT_SECRET_KEY", "").strip() or os.getenv("JWT_SECRET", "").strip()
+    if secret:
+        return secret
+
+    from backend.database import get_db, get_db_path, get_turso_config
+    from backend.utils.audit import utc_now_iso
+
+    cache_key = (get_turso_config(), get_db_path())
+    with _SECRET_LOCK:
+        cached = _DB_FALLBACK_CACHE.get(cache_key)
+        if cached:
+            return cached
+        try:
+            with get_db() as conn:
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS system_config (
+                        key TEXT PRIMARY KEY,
+                        value TEXT NOT NULL,
+                        updated_at TEXT NOT NULL
+                    )
+                    """
+                )
+                row = conn.execute(
+                    "SELECT value FROM system_config WHERE key = 'jwt_signing_secret'"
+                ).fetchone()
+                if row and row["value"]:
+                    secret_val = str(row["value"])
+                else:
+                    secret_val = secrets.token_urlsafe(48)
+                    conn.execute(
+                        """
+                        INSERT OR IGNORE INTO system_config (key, value, updated_at)
+                        VALUES ('jwt_signing_secret', ?, ?)
+                        """,
+                        (secret_val, utc_now_iso()),
+                    )
+                    conn.commit()
+                    row = conn.execute(
+                        "SELECT value FROM system_config WHERE key = 'jwt_signing_secret'"
+                    ).fetchone()
+                    if row and row["value"]:
+                        secret_val = str(row["value"])
+                _DB_FALLBACK_CACHE[cache_key] = secret_val
+                return secret_val
+        except Exception:
+            # Last-resort ephemeral fallback if DB is temporarily unreachable
+            fallback = _DB_FALLBACK_CACHE.get(cache_key) or secrets.token_urlsafe(48)
+            _DB_FALLBACK_CACHE[cache_key] = fallback
+            return fallback
 
 
 def get_jwt_algorithm() -> str:

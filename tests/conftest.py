@@ -21,6 +21,8 @@ def isolated_env(tmp_path, monkeypatch):
     d_dir.mkdir(parents=True, exist_ok=True)
 
     monkeypatch.setenv("DATABASE_PATH", str(db_file))
+    monkeypatch.setenv("TURSO_DATABASE_URL", "")
+    monkeypatch.setenv("TURSO_AUTH_TOKEN", "")
     monkeypatch.setenv("QUARANTINE_DIR", str(q_dir))
     monkeypatch.setenv("DELIVERY_DIR", str(d_dir))
     monkeypatch.setenv("JWT_SECRET_KEY", "pytest-super-secret-jwt-signing-key-32-bytes")

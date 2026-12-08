@@ -402,6 +402,12 @@ CREATE TABLE IF NOT EXISTS revoked_tokens (
     revoked_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS system_config (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_login_logs_email_ts ON login_logs(user_email, timestamp DESC);
 CREATE INDEX IF NOT EXISTS idx_login_logs_status ON login_logs(status);
 CREATE INDEX IF NOT EXISTS idx_intercepted_files_case_id ON intercepted_files(case_id);

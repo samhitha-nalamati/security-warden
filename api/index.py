@@ -54,6 +54,12 @@ app = FastAPI(
 
 raw_origins = os.getenv("ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
 allowed_origins = [origin.strip() for origin in raw_origins.split(",") if origin.strip() and origin.strip() != "*"]
+for vercel_host_var in ("VERCEL_URL", "VERCEL_BRANCH_URL", "VERCEL_PROJECT_PRODUCTION_URL"):
+    vercel_host = os.getenv(vercel_host_var, "").strip()
+    if vercel_host:
+        origin = vercel_host if vercel_host.startswith("http") else f"https://{vercel_host}"
+        if origin not in allowed_origins:
+            allowed_origins.append(origin)
 if not allowed_origins:
     allowed_origins = ["http://localhost:5173", "http://127.0.0.1:5173"]
 

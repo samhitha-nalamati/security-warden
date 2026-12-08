@@ -1,6 +1,7 @@
 """FastAPI authentication, RBAC, and rate-limiting dependencies."""
 
 from datetime import datetime, timezone
+import logging
 import os
 from typing import Any
 
@@ -13,6 +14,7 @@ from backend.database import get_db
 from backend.models import UserRole
 from backend.utils.audit import get_client_ip
 
+logger = logging.getLogger("security_warden.auth")
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
@@ -21,12 +23,20 @@ def _extract_token(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
 ) -> str:
     if credentials and credentials.scheme.lower() == "bearer" and credentials.credentials:
-        return credentials.credentials
+        return credentials.credentials.strip()
+    # Explicit fallback for serverless proxies forwarding Authorization / X-Forwarded-Authorization
+    for header_name in ("authorization", "x-forwarded-authorization"):
+        raw_auth = request.headers.get(header_name, "").strip()
+        if raw_auth.lower().startswith("bearer "):
+            token = raw_auth[7:].strip()
+            if token:
+                return token
     # Support SSE EventSource token query param only for GET /api/agent/stream if header is unavailable
     if request.url.path.endswith("/api/agent/stream"):
         query_token = request.query_params.get("token")
         if query_token:
-            return query_token
+            return query_token.strip()
+    logger.warning("401 on %s: missing Bearer token in Authorization header", request.url.path)
     raise HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Authentication credentials were not provided.",
@@ -39,12 +49,14 @@ def get_current_user(token: str = Depends(_extract_token)) -> dict[str, Any]:
     try:
         payload = decode_access_token(token)
     except jwt.ExpiredSignatureError:
+        logger.warning("401: JWT expired")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Session token has expired. Please sign in again.",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    except jwt.InvalidTokenError:
+    except jwt.InvalidTokenError as exc:
+        logger.warning("401: invalid JWT (%s)", type(exc).__name__)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid authentication token.",
@@ -56,6 +68,7 @@ def get_current_user(token: str = Depends(_extract_token)) -> dict[str, Any]:
     try:
         user_id = int(user_id_raw)
     except (TypeError, ValueError):
+        logger.warning("401: malformed JWT subject")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Malformed token subject.",
@@ -67,6 +80,7 @@ def get_current_user(token: str = Depends(_extract_token)) -> dict[str, Any]:
             (jti,),
         ).fetchone()
         if revoked:
+            logger.warning("401: revoked JWT jti")
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Session has been logged out or revoked.",
@@ -77,8 +91,16 @@ def get_current_user(token: str = Depends(_extract_token)) -> dict[str, Any]:
             "SELECT id, name, email, role, is_seeded_admin, created_at FROM users WHERE id = ?",
             (user_id,),
         ).fetchone()
+        if not user_row and hasattr(conn, "sync"):
+            # Pull latest Turso state in case the user was just created/seeded on another instance
+            conn.sync()
+            user_row = conn.execute(
+                "SELECT id, name, email, role, is_seeded_admin, created_at FROM users WHERE id = ?",
+                (user_id,),
+            ).fetchone()
 
     if not user_row:
+        logger.warning("401: user id=%s not found in users table", user_id)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User account no longer exists.",
@@ -86,14 +108,14 @@ def get_current_user(token: str = Depends(_extract_token)) -> dict[str, Any]:
         )
 
     return {
-        "id": user_row["id"],
-        "name": user_row["name"],
-        "email": user_row["email"],
-        "role": user_row["role"],
-        "is_seeded_admin": bool(user_row["is_seeded_admin"]),
-        "created_at": user_row["created_at"],
-        "jti": jti,
-        "exp": datetime.fromtimestamp(payload["exp"], tz=timezone.utc).isoformat(),
+        "id": int(user_row["id"]),
+        "name": str(user_row["name"]),
+        "email": str(user_row["email"]),
+        "role": str(user_row["role"]),
+        "is_seeded_admin": bool(int(user_row["is_seeded_admin"])),
+        "created_at": str(user_row["created_at"]),
+        "jti": str(jti),
+        "exp": datetime.fromtimestamp(int(payload["exp"]), tz=timezone.utc).isoformat(),
     }
 
 

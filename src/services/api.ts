@@ -38,11 +38,12 @@ api.interceptors.response.use(
   (error) => {
     const status = error?.response?.status;
     const reqUrl: string = error?.config?.url || '';
+    const method = (error?.config?.method || 'get').toLowerCase();
     // Do not auto-logout on explicit password verification failures inside modals or login form
     const isPasswordCheckEndpoint =
       reqUrl.includes('/auth/login') ||
       reqUrl.includes('/decide') ||
-      reqUrl.includes('/admin/users') ||
+      (reqUrl.includes('/admin/users') && method !== 'get') ||
       reqUrl.includes('/firewall/unblock');
 
     if (status === 401 && !isPasswordCheckEndpoint && unauthorizedHandler) {
