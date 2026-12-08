@@ -1,9 +1,9 @@
-"""Database configuration, schema initialization, and connection management."""
+"""Database configuration, Turso Cloud SQLite wrapper, schema initialization, and connection management."""
 
 from contextlib import contextmanager
 import os
 import sqlite3
-from typing import Iterator
+from typing import Any, Iterator
 
 from dotenv import load_dotenv
 
@@ -30,6 +30,22 @@ def get_db_path() -> str:
     return os.path.join(PROJECT_ROOT, "security_warden.db")
 
 
+def get_turso_config() -> tuple[str, str] | None:
+    """Return (url, auth_token) when Turso Cloud SQLite credentials are configured."""
+    url = os.getenv("TURSO_DATABASE_URL", "").strip()
+    token = os.getenv("TURSO_AUTH_TOKEN", "").strip()
+    if url and token:
+        return url, token
+    return None
+
+
+def get_turso_replica_path() -> str:
+    """Resolve the local embedded replica path for Turso Cloud SQLite."""
+    if is_serverless_env():
+        return "/tmp/security_warden_replica.db"
+    return "./security_warden_replica.db"
+
+
 def get_quarantine_dir() -> str:
     """Return the quarantine directory path outside the web root."""
     override = os.getenv("QUARANTINE_DIR", "").strip()
@@ -54,8 +70,171 @@ def get_delivery_dir() -> str:
     return base
 
 
-def connect_db() -> sqlite3.Connection:
-    """Open a configured SQLite connection with foreign keys enabled."""
+class TursoRow(dict):
+    """sqlite3.Row-compatible dict supporting both row['column'] and row[index] access."""
+
+    def __init__(self, columns: list[str], values: tuple[Any, ...] | list[Any]) -> None:
+        val_tuple = tuple(values)
+        super().__init__(zip(columns, val_tuple))
+        self._columns = tuple(columns)
+        self._values = val_tuple
+
+    def __getitem__(self, key: str | int) -> Any:
+        if isinstance(key, int):
+            return self._values[key]
+        return super().__getitem__(key)
+
+    def keys(self):  # type: ignore[override]
+        return self._columns
+
+
+class TursoCursorWrapper:
+    """Proxy cursor converting raw Turso tuples into sqlite3.Row-compatible TursoRow objects."""
+
+    def __init__(self, cursor: Any) -> None:
+        self._cursor = cursor
+
+    def _columns(self) -> list[str]:
+        desc = getattr(self._cursor, "description", None)
+        if not desc:
+            return []
+        return [col[0] for col in desc]
+
+    def _wrap_row(self, row: Any) -> TursoRow | None:
+        if row is None:
+            return None
+        if isinstance(row, TursoRow):
+            return row
+        cols = self._columns()
+        if not cols:
+            return TursoRow([str(i) for i in range(len(row))], row)
+        return TursoRow(cols, row)
+
+    def execute(self, sql: str, parameters: tuple[Any, ...] | list[Any] = ()) -> "TursoCursorWrapper":
+        if parameters:
+            self._cursor.execute(sql, tuple(parameters))
+        else:
+            self._cursor.execute(sql)
+        return self
+
+    def executemany(self, sql: str, seq_of_parameters: Any) -> "TursoCursorWrapper":
+        self._cursor.executemany(sql, seq_of_parameters)
+        return self
+
+    def fetchone(self) -> TursoRow | None:
+        return self._wrap_row(self._cursor.fetchone())
+
+    def fetchall(self) -> list[TursoRow]:
+        rows = self._cursor.fetchall()
+        cols = self._columns()
+        if not cols:
+            return [TursoRow([str(i) for i in range(len(r))], r) for r in rows]
+        return [TursoRow(cols, r) for r in rows]
+
+    def fetchmany(self, size: int | None = None) -> list[TursoRow]:
+        rows = self._cursor.fetchmany() if size is None else self._cursor.fetchmany(size)
+        cols = self._columns()
+        if not cols:
+            return [TursoRow([str(i) for i in range(len(r))], r) for r in rows]
+        return [TursoRow(cols, r) for r in rows]
+
+    def close(self) -> None:
+        if hasattr(self._cursor, "close"):
+            self._cursor.close()
+
+    def __iter__(self) -> Iterator[TursoRow]:
+        for row in self.fetchall():
+            yield row
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._cursor, name)
+
+
+class TursoConnectionWrapper:
+    """Proxy connection wrapping libsql_experimental/libsql with sqlite3.Row semantics and auto-sync."""
+
+    def __init__(self, conn: Any, *, sync_enabled: bool = True) -> None:
+        self._conn = conn
+        self._sync_enabled = sync_enabled
+
+    def cursor(self) -> TursoCursorWrapper:
+        return TursoCursorWrapper(self._conn.cursor())
+
+    def execute(self, sql: str, parameters: tuple[Any, ...] | list[Any] = ()) -> TursoCursorWrapper:
+        cur = self._conn.execute(sql, tuple(parameters)) if parameters else self._conn.execute(sql)
+        return TursoCursorWrapper(cur)
+
+    def executemany(self, sql: str, seq_of_parameters: Any) -> TursoCursorWrapper:
+        cur = self._conn.executemany(sql, seq_of_parameters)
+        return TursoCursorWrapper(cur)
+
+    def executescript(self, sql_script: str) -> "TursoConnectionWrapper":
+        if hasattr(self._conn, "executescript"):
+            self._conn.executescript(sql_script)
+            return self
+        for statement in sql_script.split(";"):
+            stmt = statement.strip()
+            if stmt:
+                self._conn.execute(stmt)
+        return self
+
+    def commit(self) -> None:
+        self._conn.commit()
+        if self._sync_enabled and hasattr(self._conn, "sync"):
+            self._conn.sync()
+
+    def rollback(self) -> None:
+        if hasattr(self._conn, "rollback"):
+            self._conn.rollback()
+
+    def sync(self) -> None:
+        if self._sync_enabled and hasattr(self._conn, "sync"):
+            self._conn.sync()
+
+    def close(self) -> None:
+        if hasattr(self._conn, "close"):
+            self._conn.close()
+
+    def __enter__(self) -> "TursoConnectionWrapper":
+        return self
+
+    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
+        if exc_type is not None:
+            self.rollback()
+        else:
+            self.commit()
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._conn, name)
+
+
+def connect_db() -> sqlite3.Connection | TursoConnectionWrapper:
+    """Open a Turso Cloud SQLite connection (when configured) or local SQLite3 connection."""
+    turso_cfg = get_turso_config()
+    if turso_cfg:
+        try:
+            import libsql_experimental as libsql
+        except ImportError:
+            import libsql
+
+        turso_url, turso_token = turso_cfg
+        replica_path = get_turso_replica_path()
+        parent = os.path.dirname(os.path.abspath(replica_path))
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        raw_conn = libsql.connect(
+            database=replica_path,
+            sync_url=turso_url,
+            auth_token=turso_token,
+        )
+        raw_conn.sync()
+        conn = TursoConnectionWrapper(raw_conn)
+        try:
+            conn.execute("PRAGMA foreign_keys = ON;")
+        except Exception:
+            pass
+        return conn
+
     db_path = get_db_path()
     parent = os.path.dirname(os.path.abspath(db_path))
     if parent:
@@ -71,8 +250,8 @@ def connect_db() -> sqlite3.Connection:
 
 
 @contextmanager
-def get_db() -> Iterator[sqlite3.Connection]:
-    """Context manager yielding a transactional SQLite connection."""
+def get_db() -> Iterator[sqlite3.Connection | TursoConnectionWrapper]:
+    """Context manager yielding a transactional SQLite or Turso Cloud connection."""
     conn = connect_db()
     try:
         yield conn

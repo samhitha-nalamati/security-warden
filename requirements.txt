@@ -10,3 +10,5 @@ groq==0.13.1
 httpx==0.28.1
 pytest==8.3.4
 python-dotenv==1.0.1
+libsql-experimental; python_version < "3.13" and sys_platform != "win32"
+libsql>=0.1.11; python_version >= "3.13" or sys_platform == "win32"
