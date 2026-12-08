@@ -5,12 +5,13 @@ import json
 import os
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Request, UploadFile, status
-from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Request, UploadFile, status
+from fastapi.responses import FileResponse, StreamingResponse
 
 from backend.auth import rate_limiter
-from backend.database import get_db
+from backend.database import get_db, get_delivery_dir
 from backend.dependencies import require_authenticated_user
+from backend.firewall import _safe_join
 from backend.services import ingest_and_analyze_file, serialize_case_row
 from backend.utils.audit import get_client_ip, utc_now_iso
 
@@ -93,6 +94,79 @@ def list_recent_transfers(
             (safe_limit,),
         ).fetchall()
     return {"transfers": [serialize_case_row(r) for r in rows]}
+
+
+@router.get("/api/proxy/inbox")
+def get_receiver_inbox(
+    dest_ip: str = Query(..., min_length=1, max_length=64),
+) -> dict[str, Any]:
+    """Unauthenticated DEST inbox returning only safe/approved-safe files delivered to dest_ip."""
+    clean_dest = dest_ip.strip()[:64]
+    with get_db() as conn:
+        rows = conn.execute(
+            """
+            SELECT id, case_id, filename, file_size, content_type, sha256,
+                   src_ip, dest_ip, detection_trigger, detection_status,
+                   file_state, decision_status, created_at, updated_at
+            FROM intercepted_files
+            WHERE dest_ip = ?
+              AND file_state = 'DELIVERED'
+              AND decision_status IN ('AUTO_DELIVERED', 'REJECTED_ALLOWED')
+            ORDER BY id DESC
+            LIMIT 20
+            """,
+            (clean_dest,),
+        ).fetchall()
+    return {
+        "dest_ip": clean_dest,
+        "files": [dict(r) for r in rows],
+    }
+
+
+@router.get("/api/proxy/inbox/{file_id}/download")
+def download_inbox_file(file_id: str) -> FileResponse:
+    """Serve a delivered file from get_delivery_dir() if cleared; return 403 if quarantined or blocked."""
+    clean_id = file_id.strip()
+    with get_db() as conn:
+        if clean_id.isdigit():
+            row = conn.execute(
+                "SELECT * FROM intercepted_files WHERE id = ?",
+                (int(clean_id),),
+            ).fetchone()
+        else:
+            row = conn.execute(
+                "SELECT * FROM intercepted_files WHERE case_id = ?",
+                (clean_id,),
+            ).fetchone()
+
+    if not row:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Requested file record was not found.",
+        )
+
+    if row["file_state"] != "DELIVERED" or row["decision_status"] not in (
+        "AUTO_DELIVERED",
+        "REJECTED_ALLOWED",
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied: file is quarantined or blocked by Security Warden policy.",
+        )
+
+    safe_dest_name = f"{row['case_id']}_{os.path.basename(row['filename'])}"
+    delivery_path = _safe_join(get_delivery_dir(), safe_dest_name)
+    if not os.path.isfile(delivery_path):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Delivered file payload is no longer present in delivery storage.",
+        )
+
+    return FileResponse(
+        path=delivery_path,
+        filename=row["filename"],
+        media_type=row["content_type"] or "application/octet-stream",
+    )
 
 
 @router.get("/api/agent/logs")
