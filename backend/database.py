@@ -6,6 +6,7 @@ import sqlite3
 from typing import Any, Iterator
 
 from dotenv import load_dotenv
+import libsql
 
 from backend.utils.audit import utc_now_iso
 from backend.utils.hashing import EICAR_SHA256, SAMPLE_SAFE_SHA256
@@ -213,7 +214,7 @@ class TursoConnectionWrapper:
 
 
 def connect_db() -> sqlite3.Connection | TursoConnectionWrapper:
-    """Open a Turso Cloud SQLite connection (when configured) or local SQLite3 connection."""
+    """Open a direct remote Turso Cloud SQLite connection (when configured) or local SQLite3 connection."""
     turso_cfg = get_turso_config()
     if turso_cfg:
         try:
@@ -222,22 +223,24 @@ def connect_db() -> sqlite3.Connection | TursoConnectionWrapper:
             import libsql_experimental as libsql
 
         turso_url, turso_token = turso_cfg
-        replica_path = get_turso_replica_path()
-        parent = os.path.dirname(os.path.abspath(replica_path))
-        if parent:
-            os.makedirs(parent, exist_ok=True)
-        raw_conn = libsql.connect(
-            database=replica_path,
-            sync_url=turso_url,
-            auth_token=turso_token,
-        )
-        raw_conn.sync()
-        conn = TursoConnectionWrapper(raw_conn)
+        # Direct remote HTTPS mode: zero /tmp replica files, instant cloud writes
+        raw_conn = libsql.connect(turso_url, auth_token=turso_token)
+        conn = TursoConnectionWrapper(raw_conn, sync_enabled=False)
         try:
             conn.execute("PRAGMA foreign_keys = ON;")
         except Exception:
             pass
         return conn
+
+    db_path = get_db_path()
+    parent = os.path.dirname(os.path.abspath(db_path))
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    conn = sqlite3.connect(db_path, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON;")
+    return conn
+
 
     db_path = get_db_path()
     parent = os.path.dirname(os.path.abspath(db_path))
