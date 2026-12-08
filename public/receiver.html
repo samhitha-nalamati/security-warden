@@ -165,12 +165,27 @@
     const origin = window.location.origin;
     const baseUrl = origin.startsWith("http") ? origin : "https://vercel.app";
 
-    function detectMyIp() {
+    function getOrAssignEndpointIp(storageKey = "sw_device_ip") {
+  let savedIp = localStorage.getItem(storageKey);
+  if (savedIp && /^10\.24\.\d{1,3}\.\d{1,3}$/.test(savedIp)) {
+    return savedIp;
+  }
+  const rand = new Uint16Array(1);
+  window.crypto.getRandomValues(rand);
+  const subnet = ((rand[0] >> 8) % 254) + 1;
+  const host = ((rand[0] & 0xff) % 254) + 1;
+  savedIp = `10.24.${subnet}.${host}`;
+  localStorage.setItem(storageKey, savedIp);
+  return savedIp;
+}
+
+function detectMyIp() {
   const destInput = document.getElementById("destIp");
   const ipBadge = document.getElementById("ipBadge");
-  destInput.value = getOrAssignEndpointIp("sw_receiver_ip");
-  ipBadge.textContent = "Endpoint IP";
+  destInput.value = getOrAssignEndpointIp("sw_device_ip");
+  ipBadge.textContent = "Device IP";
 }
+
 
 
     function formatBytes(bytes) {

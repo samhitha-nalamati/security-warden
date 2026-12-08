@@ -146,7 +146,7 @@
       urlInput.value =
         (origin.startsWith("http") ? origin : "https://vercel.app") +
         "/api/proxy/ingest";
-      srcInput.value = getOrAssignEndpointIp("sw_sender_ip");
+        srcInput.value = getOrAssignEndpointIp("sw_device_ip");
       ipBadge.textContent = "Endpoint IP";
     })();
 
