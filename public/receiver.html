@@ -165,28 +165,13 @@
     const origin = window.location.origin;
     const baseUrl = origin.startsWith("http") ? origin : "https://vercel.app";
 
-    async function detectMyIp() {
-      const destInput = document.getElementById("destIp");
-      const ipBadge = document.getElementById("ipBadge");
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 1500);
+    function detectMyIp() {
+  const destInput = document.getElementById("destIp");
+  const ipBadge = document.getElementById("ipBadge");
+  destInput.value = getOrAssignEndpointIp("sw_receiver_ip");
+  ipBadge.textContent = "Endpoint IP";
+}
 
-      try {
-        const res = await fetch(`${baseUrl}/api/proxy/my-ip`, { signal: controller.signal });
-        clearTimeout(timer);
-        if (res.ok) {
-          const data = await res.json();
-          if (data.ip) {
-            destInput.value = data.ip;
-            ipBadge.textContent = "Verified IP";
-            return;
-          }
-        }
-      } catch {
-        clearTimeout(timer);
-      }
-      ipBadge.textContent = "Default IP";
-    }
 
     function formatBytes(bytes) {
       if (!bytes) return "0 B";
