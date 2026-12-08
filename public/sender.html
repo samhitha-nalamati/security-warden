@@ -163,52 +163,32 @@
     }
 
     (async function initDefaults() {
-      const urlInput = document.getElementById("url");
-      const srcInput = document.getElementById("srcIp");
-      const destInput = document.getElementById("destIp");
-      const ipBadge = document.getElementById("ipBadge");
-      const origin = window.location.origin;
-      const hostname = window.location.hostname;
-      const isLocalNetwork =
-        hostname === "localhost" ||
-        hostname === "127.0.0.1" ||
-        /^192\.168\.|^10\.|^172\.(1[6-9]|2\d|3[0-1])\./.test(hostname);
+        const urlInput = document.getElementById("url");
+        const srcInput = document.getElementById("srcIp");
+        const ipBadge = document.getElementById("ipBadge");
+        const origin = window.location.origin;
 
-      if (origin.startsWith("http://") || origin.startsWith("https://")) {
-        urlInput.value = origin + "/api/proxy/ingest";
-        if (hostname && hostname !== "localhost" && !hostname.includes("vercel.app")) {
-          destInput.value = hostname;
+        const baseUrl = origin.startsWith("http") ? origin : "https://vercel.app";
+        urlInput.value = baseUrl + "/api/proxy/ingest";
+
+        try {
+            const res = await fetch(baseUrl + "/api/proxy/my-ip");
+            if (res.ok) {
+            const data = await res.json();
+            if (data.ip) {
+                srcInput.value = data.ip;
+                ipBadge.textContent = "Verified IP";
+                return;
+            }
+            }
+        } catch (err) {
+            console.warn("IP lookup failed:", err);
         }
-      } else {
-        urlInput.value = "https://vercel.app";
-      }
 
-      if (isLocalNetwork) {
-        const lanIp = await detectLocalLanIp();
-        if (lanIp) {
-          srcInput.value = lanIp;
-          ipBadge.textContent = "LAN IP";
-          return;
-        }
-      }
-
-      const pubIp = await detectPublicIp();
-      if (pubIp) {
-        srcInput.value = pubIp;
-        ipBadge.textContent = isLocalNetwork ? "Public IP" : "External IP";
-        return;
-      }
-
-      // Fallback if offline or browser masks WebRTC mDNS
-      if (isLocalNetwork && /^192\.168\.\d+\./.test(hostname)) {
-        const prefix = hostname.split(".").slice(0, 3).join(".");
-        srcInput.value = `${prefix}.101`;
-        ipBadge.textContent = "Subnet Auto";
-      } else {
         srcInput.value = "203.0.113.45";
         ipBadge.textContent = "Fallback";
-      }
     })();
+
 
     async function sendFile() {
       const file = document.getElementById("fileInput").files[0];

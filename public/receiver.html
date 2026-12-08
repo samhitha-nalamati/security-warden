@@ -353,62 +353,31 @@
     }
 
     (async function initReceiver() {
-      const urlInput = document.getElementById("gatewayUrl");
-      const destInput = document.getElementById("destIp");
+      const urlInput = document.getElementById("url");
+      const srcInput = document.getElementById("srcIp");
       const ipBadge = document.getElementById("ipBadge");
       const origin = window.location.origin;
-      const hostname = window.location.hostname;
 
-      const isLocalNetwork =
-        hostname === "localhost" ||
-        hostname === "127.0.0.1" ||
-        /^192\.168\.|^10\.|^172\.(1[6-9]|2\d|3[0-1])\./.test(hostname);
+      const baseUrl = origin.startsWith("http") ? origin : "https://vercel.app";
+      urlInput.value = baseUrl + "/api/proxy/ingest";
 
-      urlInput.value =
-        origin.startsWith("http://") || origin.startsWith("https://")
-          ? origin
-          : "http://127.0.0.1:8000";
-
-      let detected = null;
-      if (isLocalNetwork) {
-        detected = await detectLocalLanIp();
-        if (detected) {
-          destInput.value = detected;
-          ipBadge.textContent = "LAN IP";
+      try {
+        const res = await fetch(baseUrl + "/api/proxy/my-ip");
+        if (res.ok) {
+          const data = await res.json();
+          if (data.ip) {
+            srcInput.value = data.ip;
+            ipBadge.textContent = "Verified IP";
+            return;
+          }
         }
+      } catch (err) {
+        console.warn("IP lookup failed:", err);
       }
+      srcInput.value = "203.0.113.45";
+      ipBadge.textContent = "Fallback";
+  })();
 
-      if (!detected) {
-        const pubIp = await detectPublicIp();
-        if (pubIp) {
-          detected = pubIp;
-          destInput.value = pubIp;
-          ipBadge.textContent = isLocalNetwork ? "Public IP" : "External IP";
-        }
-      }
-
-      if (!detected) {
-        if (isLocalNetwork && /^192\.168\.\d+\./.test(hostname)) {
-          const prefix = hostname.split(".").slice(0, 3).join(".");
-          destInput.value = `${prefix}.102`;
-          ipBadge.textContent = "Subnet Auto";
-        } else {
-          destInput.value = "10.0.0.10";
-          ipBadge.textContent = "Default DEST";
-        }
-      }
-
-      destInput.addEventListener("change", () => {
-        seenIds.clear();
-        initialLoadDone = false;
-        void pollInbox();
-      });
-
-      await pollInbox();
-      window.setInterval(() => {
-        void pollInbox();
-      }, 3000);
-    })();
   </script>
-</body>
+</body> 
 </html>

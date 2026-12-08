@@ -17,6 +17,10 @@ from backend.utils.audit import get_client_ip, utc_now_iso
 
 router = APIRouter(tags=["Proxy & Agent Stream"])
 
+@router.get("/api/proxy/my-ip")
+def get_detected_client_ip(request: Request) -> dict[str, str]:
+    """Return the caller's actual IP address as seen by the gateway (X-Forwarded-For / socket)."""
+    return {"ip": get_client_ip(request)}
 
 @router.post("/api/proxy/ingest")
 async def proxy_ingest(
