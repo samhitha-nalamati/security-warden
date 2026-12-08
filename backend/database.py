@@ -171,11 +171,13 @@ class TursoConnectionWrapper:
     def executescript(self, sql_script: str) -> "TursoConnectionWrapper":
         if hasattr(self._conn, "executescript"):
             self._conn.executescript(sql_script)
-            return self
-        for statement in sql_script.split(";"):
-            stmt = statement.strip()
-            if stmt:
-                self._conn.execute(stmt)
+        else:
+            for statement in sql_script.split(";"):
+                stmt = statement.strip()
+                if stmt:
+                    self._conn.execute(stmt)
+        if self._sync_enabled and hasattr(self._conn, "sync"):
+            self._conn.sync()
         return self
 
     def commit(self) -> None:
@@ -202,7 +204,9 @@ class TursoConnectionWrapper:
         if exc_type is not None:
             self.rollback()
         else:
-            self.commit()
+            self._conn.commit()
+            if self._sync_enabled and hasattr(self._conn, "sync"):
+                self._conn.sync()
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._conn, name)
@@ -213,9 +217,9 @@ def connect_db() -> sqlite3.Connection | TursoConnectionWrapper:
     turso_cfg = get_turso_config()
     if turso_cfg:
         try:
-            import libsql_experimental as libsql
-        except ImportError:
             import libsql
+        except ImportError:
+            import libsql_experimental as libsql
 
         turso_url, turso_token = turso_cfg
         replica_path = get_turso_replica_path()
@@ -421,7 +425,11 @@ def init_db() -> None:
     admin_password = os.getenv("ADMIN_INITIAL_PASSWORD", "Admin@123")
 
     with get_db() as conn:
-        conn.executescript(SCHEMA_SQL)
+        for statement in SCHEMA_SQL.split(";"):
+            stmt = statement.strip()
+            if stmt:
+                conn.execute(stmt)
+        conn.commit()
 
         # Seed Admin account only if it does not already exist
         existing_admin = conn.execute(
@@ -473,3 +481,4 @@ def init_db() -> None:
                 utc_now_iso(),
             ),
         )
+        conn.commit()
