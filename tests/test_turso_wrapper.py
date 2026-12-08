@@ -81,9 +81,10 @@ def test_turso_wrapper_remote_connect_and_sync_behavior(tmp_path, monkeypatch):
 
     captured_connect_args = {}
 
-    def fake_connect(turso_url: str, *, auth_token: str = ""):
+    def fake_connect(turso_url: str, *, auth_token: str = "", isolation_level=None):
         captured_connect_args["turso_url"] = turso_url
         captured_connect_args["auth_token"] = auth_token
+        captured_connect_args["isolation_level"] = isolation_level
         raw = sqlite3.connect(str(backing_file), check_same_thread=False)
         return FakeLibsqlConnection(raw)
 
@@ -116,6 +117,7 @@ def test_turso_wrapper_remote_connect_and_sync_behavior(tmp_path, monkeypatch):
     assert captured_connect_args == {
         "turso_url": "libsql://security-warden-demo.turso.io",
         "auth_token": "fake-turso-jwt-token",
+        "isolation_level": None,
     }
 
     # Verify sync_enabled=True syncs on executescript, commit, and __exit__
@@ -180,7 +182,7 @@ def test_turso_register_login_threats_and_agent_logs_return_200(tmp_path, monkey
     db_file = tmp_path / "turso_e2e.db"
     real_libsql_connect = libsql.connect
 
-    def fake_remote_connect(turso_url: str, *, auth_token: str = ""):
+    def fake_remote_connect(turso_url: str, *, auth_token: str = "", isolation_level=None):
         return real_libsql_connect(str(db_file))
 
     fake_module = types.ModuleType("libsql")
@@ -237,3 +239,7 @@ def test_turso_register_login_threats_and_agent_logs_return_200(tmp_path, monkey
         params={"token": login_token},
     )
     assert logs_query_resp.status_code == 200, logs_query_resp.text
+
+    health_resp = client.get("/api/health")
+    assert health_resp.status_code == 200
+    assert health_resp.json()["db_backend"] == "turso"

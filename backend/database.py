@@ -205,9 +205,7 @@ class TursoConnectionWrapper:
         if exc_type is not None:
             self.rollback()
         else:
-            self._conn.commit()
-            if self._sync_enabled and hasattr(self._conn, "sync"):
-                self._conn.sync()
+            self.commit()
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._conn, name)
@@ -223,8 +221,11 @@ def connect_db() -> sqlite3.Connection | TursoConnectionWrapper:
             import libsql_experimental as libsql
 
         turso_url, turso_token = turso_cfg
-        # Direct remote HTTPS mode: zero /tmp replica files, instant cloud writes
-        raw_conn = libsql.connect(turso_url, auth_token=turso_token)
+        # Direct remote HTTPS mode with isolation_level=None (autocommit) for instant cloud persistence
+        try:
+            raw_conn = libsql.connect(turso_url, auth_token=turso_token, isolation_level=None)
+        except TypeError:
+            raw_conn = libsql.connect(turso_url, auth_token=turso_token)
         conn = TursoConnectionWrapper(raw_conn, sync_enabled=False)
         try:
             conn.execute("PRAGMA foreign_keys = ON;")

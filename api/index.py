@@ -18,7 +18,7 @@ if ROOT_DIR not in sys.path:
 
 load_dotenv()
 
-from backend.database import init_db, is_serverless_env  # noqa: E402
+from backend.database import get_turso_config, init_db, is_serverless_env  # noqa: E402
 from backend.routes.admin_routes import router as admin_router  # noqa: E402
 from backend.routes.analyst_routes import router as analyst_router  # noqa: E402
 from backend.routes.auth_routes import router as auth_router  # noqa: E402
@@ -106,6 +106,7 @@ def health_check() -> dict[str, str | bool]:
     return {
         "status": "healthy",
         "service": "Security Warden Gateway",
+        "db_backend": "turso" if get_turso_config() else "sqlite",
         "serverless_ephemeral_db": is_serverless_env(),
     }
 
