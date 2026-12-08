@@ -163,31 +163,36 @@
     }
 
     (async function initDefaults() {
-        const urlInput = document.getElementById("url");
-        const srcInput = document.getElementById("srcIp");
-        const ipBadge = document.getElementById("ipBadge");
-        const origin = window.location.origin;
+  const urlInput = document.getElementById("url");
+  const srcInput = document.getElementById("srcIp");
+  const ipBadge = document.getElementById("ipBadge");
+  const origin = window.location.origin;
 
-        const baseUrl = origin.startsWith("http") ? origin : "https://vercel.app";
-        urlInput.value = baseUrl + "/api/proxy/ingest";
+  const baseUrl = origin.startsWith("http") ? origin : "https://vercel.app";
+  urlInput.value = baseUrl + "/api/proxy/ingest";
 
-        try {
-            const res = await fetch(baseUrl + "/api/proxy/my-ip");
-            if (res.ok) {
-            const data = await res.json();
-            if (data.ip) {
-                srcInput.value = data.ip;
-                ipBadge.textContent = "Verified IP";
-                return;
-            }
-            }
-        } catch (err) {
-            console.warn("IP lookup failed:", err);
-        }
+  // Pre-fill immediately so the user never waits
+  srcInput.value = "auto";
+  ipBadge.textContent = "Server Auto-IP";
 
-        srcInput.value = "203.0.113.45";
-        ipBadge.textContent = "Fallback";
-    })();
+  // Try fast 1.5s lookup to display the exact IP visually
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 1500);
+  try {
+    const res = await fetch(baseUrl + "/api/proxy/my-ip", { signal: controller.signal });
+    clearTimeout(timer);
+    if (res.ok) {
+      const data = await res.json();
+      if (data.ip) {
+        srcInput.value = data.ip;
+        ipBadge.textContent = "Verified IP";
+      }
+    }
+  } catch {
+    clearTimeout(timer);
+  }
+})();
+
 
 
     async function sendFile() {
