@@ -1,230 +1,261 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Enterprise File Transfer Portal (SRC Client)</title>
-    <style>
-        * {
-            box-sizing: border-box;
-        }
-
-        body {
-            font-family: system-ui, -apple-system, sans-serif;
-            background: #0b1120;
-            color: #f8fafc;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            min-height: 100vh;
-            margin: 0;
-            padding: 1rem;
-        }
-
-        .card {
-            background: #131c31;
-            padding: 1.75rem;
-            border-radius: 14px;
-            width: 100%;
-            max-width: 440px;
-            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
-            border: 1px solid #26344d;
-        }
-
-        .badge {
-            display: inline-block;
-            font-size: 0.72rem;
-            font-weight: 600;
-            letter-spacing: 0.05em;
-            text-transform: uppercase;
-            color: #38bdf8;
-            background: rgba(56, 189, 248, 0.12);
-            border: 1px solid rgba(56, 189, 248, 0.3);
-            padding: 0.25rem 0.6rem;
-            border-radius: 999px;
-            margin-bottom: 0.6rem;
-        }
-
-        h2 {
-            margin: 0 0 0.35rem 0;
-            font-size: 1.35rem;
-            color: #f8fafc;
-        }
-
-        p.sub {
-            margin: 0 0 1.25rem 0;
-            font-size: 0.85rem;
-            color: #94a3b8;
-        }
-
-        label {
-            display: block;
-            margin-top: 0.9rem;
-            font-size: 0.82rem;
-            font-weight: 600;
-            color: #cbd5e1;
-        }
-
-        input[type="text"],
-        input[type="file"] {
-            width: 100%;
-            padding: 0.65rem 0.75rem;
-            margin-top: 0.35rem;
-            border-radius: 8px;
-            border: 1px solid #334155;
-            background: #0b1120;
-            color: #f8fafc;
-            font-size: 0.9rem;
-        }
-
-        input[type="text"]:focus {
-            outline: none;
-            border-color: #38bdf8;
-        }
-
-        button {
-            width: 100%;
-            margin-top: 1.4rem;
-            padding: 0.8rem;
-            background: #0284c7;
-            color: #ffffff;
-            border: none;
-            border-radius: 8px;
-            font-weight: 600;
-            font-size: 0.95rem;
-            cursor: pointer;
-            transition: background 0.15s ease;
-        }
-
-        button:hover {
-            background: #0369a1;
-        }
-
-        button:disabled {
-            background: #334155;
-            cursor: not-allowed;
-        }
-
-        pre {
-            background: #070b14;
-            border: 1px solid #1e293b;
-            padding: 0.85rem;
-            border-radius: 8px;
-            margin-top: 1.1rem;
-            font-size: 0.78rem;
-            color: #cbd5e1;
-            overflow-x: auto;
-            white-space: pre-wrap;
-            word-break: break-word;
-            max-height: 220px;
-        }
-
-        .ok {
-            color: #34d399;
-            border-color: #065f46;
-        }
-
-        .warn {
-            color: #fbbf24;
-            border-color: #78350f;
-        }
-
-        .err {
-            color: #f87171;
-            border-color: #7f1d1d;
-        }
-    </style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Enterprise File Transfer Portal (SRC Client)</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0b1120;
+      color: #f8fafc;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      margin: 0;
+      padding: 1rem;
+    }
+    .card {
+      background: #131c31;
+      padding: 1.75rem;
+      border-radius: 14px;
+      width: 100%;
+      max-width: 440px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+      border: 1px solid #26344d;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: #38bdf8;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      padding: 0.25rem 0.6rem;
+      border-radius: 999px;
+      margin-bottom: 0.6rem;
+    }
+    h2 { margin: 0 0 0.35rem 0; font-size: 1.35rem; color: #f8fafc; }
+    p.sub { margin: 0 0 1.25rem 0; font-size: 0.85rem; color: #94a3b8; }
+    label { display: block; margin-top: 0.9rem; font-size: 0.82rem; font-weight: 600; color: #cbd5e1; }
+    .ip-row { display: flex; gap: 0.5rem; align-items: center; margin-top: 0.35rem; }
+    .ip-row input { margin-top: 0; flex: 1; }
+    .ip-tag {
+      font-size: 0.72rem;
+      padding: 0.35rem 0.55rem;
+      border-radius: 6px;
+      background: #1e293b;
+      color: #38bdf8;
+      border: 1px solid #334155;
+      white-space: nowrap;
+    }
+    input[type="text"], input[type="file"] {
+      width: 100%;
+      padding: 0.65rem 0.75rem;
+      margin-top: 0.35rem;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      background: #0b1120;
+      color: #f8fafc;
+      font-size: 0.9rem;
+    }
+    input[type="text"]:focus { outline: none; border-color: #38bdf8; }
+    button {
+      width: 100%;
+      margin-top: 1.4rem;
+      padding: 0.8rem;
+      background: #0284c7;
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 0.95rem;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    button:hover { background: #0369a1; }
+    button:disabled { background: #334155; cursor: not-allowed; }
+    pre {
+      background: #070b14;
+      border: 1px solid #1e293b;
+      padding: 0.85rem;
+      border-radius: 8px;
+      margin-top: 1.1rem;
+      font-size: 0.78rem;
+      color: #cbd5e1;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 220px;
+    }
+    .ok { color: #34d399; border-color: #065f46; }
+    .warn { color: #fbbf24; border-color: #78350f; }
+    .err { color: #f87171; border-color: #7f1d1d; }
+  </style>
 </head>
-
 <body>
-    <div class="card">
-        <span class="badge">SRC Endpoint Client</span>
-        <h2>Enterprise File Transfer</h2>
-        <p class="sub">Files are routed through the Security Warden In-Line Proxy before reaching DEST.</p>
+  <div class="card">
+    <span class="badge">SRC Endpoint Client</span>
+    <h2>Enterprise File Transfer</h2>
+    <p class="sub">Files are routed through the Security Warden In-Line Proxy before reaching DEST.</p>
 
-        <label for="url">Security Warden Gateway URL</label>
-        <input id="url" type="text" />
+    <label for="url">Security Warden Gateway URL</label>
+    <input id="url" type="text" />
 
-        <label for="srcIp">Source IP (Sender Device)</label>
-        <input id="srcIp" type="text" value="192.168.137.101" />
-
-        <label for="destIp">Destination IP (Target Server)</label>
-        <input id="destIp" type="text" value="10.0.0.10" />
-
-        <label for="fileInput">Choose File to Send</label>
-        <input id="fileInput" type="file" />
-
-        <button id="sendBtn" onclick="sendFile()">Send File Through Proxy</button>
-        <pre id="status">Ready to transfer...</pre>
+    <label for="srcIp">Source IP (Auto-Detected Sender Device)</label>
+    <div class="ip-row">
+      <input id="srcIp" type="text" placeholder="Detecting IP..." />
+      <span id="ipBadge" class="ip-tag">Detecting...</span>
     </div>
 
-    <script>
-        (function initDefaults() {
-            const urlInput = document.getElementById("url");
-            const destInput = document.getElementById("destIp");
-            const origin = window.location.origin;
+    <label for="destIp">Destination IP (Target Server)</label>
+    <input id="destIp" type="text" value="10.0.0.10" />
 
-            if (origin.startsWith("http://") || origin.startsWith("https://")) {
-                // When hosted on Vercel or Vite (:5173), route directly through /api/proxy/ingest
-                urlInput.value = origin + "/api/proxy/ingest";
-                if (window.location.hostname && window.location.hostname !== "localhost") {
-                    destInput.value = window.location.hostname.includes("vercel.app")
-                        ? "10.0.0.10"
-                        : window.location.hostname;
-                }
-            } else {
-                // Fallback when opened locally via file://
-                urlInput.value = "https://vercel.app";
+    <label for="fileInput">Choose File to Send</label>
+    <input id="fileInput" type="file" />
+
+    <button id="sendBtn" onclick="sendFile()">Send File Through Proxy</button>
+    <pre id="status">Ready to transfer...</pre>
+  </div>
+
+  <script>
+    // Probe local LAN IPv4 via WebRTC ICE candidates (for local Wi-Fi/Hotspot demos)
+    function detectLocalLanIp() {
+      return new Promise((resolve) => {
+        try {
+          const pc = new RTCPeerConnection({ iceServers: [] });
+          pc.createDataChannel("");
+          pc.createOffer().then((offer) => pc.setLocalDescription(offer)).catch(() => resolve(null));
+
+          const timer = setTimeout(() => { pc.close(); resolve(null); }, 1500);
+          pc.onicecandidate = (evt) => {
+            if (!evt || !evt.candidate) return;
+            const match = evt.candidate.candidate.match(/(\d{1,3}(?:\.\d{1,3}){3})/);
+            if (match && !match[1].startsWith("127.")) {
+              clearTimeout(timer);
+              pc.close();
+              resolve(match[1]);
             }
-        })();
-
-        async function sendFile() {
-            const file = document.getElementById("fileInput").files[0];
-            const status = document.getElementById("status");
-            const btn = document.getElementById("sendBtn");
-
-            if (!file) {
-                status.className = "warn";
-                status.textContent = "Please choose a file first.";
-                return;
-            }
-
-            btn.disabled = true;
-            status.className = "";
-            status.textContent = "Transmitting file to Security Warden Proxy...";
-
-            const formData = new FormData();
-            formData.append("file", file);
-            formData.append("src_ip", document.getElementById("srcIp").value.trim());
-            formData.append("dest_ip", document.getElementById("destIp").value.trim());
-
-            try {
-                const res = await fetch(document.getElementById("url").value.trim(), {
-                    method: "POST",
-                    body: formData,
-                });
-                const data = await res.json();
-
-                if (res.status === 403) {
-                    status.className = "err";
-                } else if (data.decision_status === "PENDING" || data.risk_level === "HIGH" || data.risk_level === "CRITICAL") {
-                    status.className = "warn";
-                } else if (res.ok) {
-                    status.className = "ok";
-                } else {
-                    status.className = "err";
-                }
-
-                status.textContent = `HTTP ${res.status}:\n` + JSON.stringify(data, null, 2);
-            } catch (err) {
-                status.className = "err";
-                status.textContent = "Network Error: " + err.message;
-            } finally {
-                btn.disabled = false;
-            }
+          };
+        } catch {
+          resolve(null);
         }
-    </script>
-</body>
+      });
+    }
 
+    // Fetch public IPv4 via ipify (for external internet / Vercel demos)
+    async function detectPublicIp() {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 3000);
+        const res = await fetch("https://ipify.org", { signal: controller.signal });
+        clearTimeout(timer);
+        if (!res.ok) return null;
+        const data = await res.json();
+        return data.ip || null;
+      } catch {
+        return null;
+      }
+    }
+
+    (async function initDefaults() {
+      const urlInput = document.getElementById("url");
+      const srcInput = document.getElementById("srcIp");
+      const destInput = document.getElementById("destIp");
+      const ipBadge = document.getElementById("ipBadge");
+      const origin = window.location.origin;
+      const hostname = window.location.hostname;
+      const isLocalNetwork =
+        hostname === "localhost" ||
+        hostname === "127.0.0.1" ||
+        /^192\.168\.|^10\.|^172\.(1[6-9]|2\d|3[0-1])\./.test(hostname);
+
+      if (origin.startsWith("http://") || origin.startsWith("https://")) {
+        urlInput.value = origin + "/api/proxy/ingest";
+        if (hostname && hostname !== "localhost" && !hostname.includes("vercel.app")) {
+          destInput.value = hostname;
+        }
+      } else {
+        urlInput.value = "https://vercel.app";
+      }
+
+      if (isLocalNetwork) {
+        const lanIp = await detectLocalLanIp();
+        if (lanIp) {
+          srcInput.value = lanIp;
+          ipBadge.textContent = "LAN IP";
+          return;
+        }
+      }
+
+      const pubIp = await detectPublicIp();
+      if (pubIp) {
+        srcInput.value = pubIp;
+        ipBadge.textContent = isLocalNetwork ? "Public IP" : "External IP";
+        return;
+      }
+
+      // Fallback if offline or browser masks WebRTC mDNS
+      if (isLocalNetwork && /^192\.168\.\d+\./.test(hostname)) {
+        const prefix = hostname.split(".").slice(0, 3).join(".");
+        srcInput.value = `${prefix}.101`;
+        ipBadge.textContent = "Subnet Auto";
+      } else {
+        srcInput.value = "203.0.113.45";
+        ipBadge.textContent = "Fallback";
+      }
+    })();
+
+    async function sendFile() {
+      const file = document.getElementById("fileInput").files[0];
+      const status = document.getElementById("status");
+      const btn = document.getElementById("sendBtn");
+
+      if (!file) {
+        status.className = "warn";
+        status.textContent = "Please choose a file first.";
+        return;
+      }
+
+      btn.disabled = true;
+      status.className = "";
+      status.textContent = "Transmitting file to Security Warden Proxy...";
+
+      const formData = new FormData();
+      formData.append("file", file);
+      const srcVal = document.getElementById("srcIp").value.trim();
+      if (srcVal) formData.append("src_ip", srcVal);
+      formData.append("dest_ip", document.getElementById("destIp").value.trim());
+
+      try {
+        const res = await fetch(document.getElementById("url").value.trim(), {
+          method: "POST",
+          body: formData,
+        });
+        const data = await res.json();
+
+        if (res.status === 403) {
+          status.className = "err";
+        } else if (data.decision_status === "PENDING" || data.risk_level === "HIGH" || data.risk_level === "CRITICAL") {
+          status.className = "warn";
+        } else if (res.ok) {
+          status.className = "ok";
+        } else {
+          status.className = "err";
+        }
+
+        status.textContent = `HTTP ${res.status}:\n` + JSON.stringify(data, null, 2);
+      } catch (err) {
+        status.className = "err";
+        status.textContent = "Network Error: " + err.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+  </script>
+</body>
 </html>
