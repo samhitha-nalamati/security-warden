@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Enterprise File Transfer Portal (SRC Client)</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            background: #0b1120;
+            color: #f8fafc;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 1rem;
+        }
+
+        .card {
+            background: #131c31;
+            padding: 1.75rem;
+            border-radius: 14px;
+            width: 100%;
+            max-width: 440px;
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+            border: 1px solid #26344d;
+        }
+
+        .badge {
+            display: inline-block;
+            font-size: 0.72rem;
+            font-weight: 600;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+            color: #38bdf8;
+            background: rgba(56, 189, 248, 0.12);
+            border: 1px solid rgba(56, 189, 248, 0.3);
+            padding: 0.25rem 0.6rem;
+            border-radius: 999px;
+            margin-bottom: 0.6rem;
+        }
+
+        h2 {
+            margin: 0 0 0.35rem 0;
+            font-size: 1.35rem;
+            color: #f8fafc;
+        }
+
+        p.sub {
+            margin: 0 0 1.25rem 0;
+            font-size: 0.85rem;
+            color: #94a3b8;
+        }
+
+        label {
+            display: block;
+            margin-top: 0.9rem;
+            font-size: 0.82rem;
+            font-weight: 600;
+            color: #cbd5e1;
+        }
+
+        input[type="text"],
+        input[type="file"] {
+            width: 100%;
+            padding: 0.65rem 0.75rem;
+            margin-top: 0.35rem;
+            border-radius: 8px;
+            border: 1px solid #334155;
+            background: #0b1120;
+            color: #f8fafc;
+            font-size: 0.9rem;
+        }
+
+        input[type="text"]:focus {
+            outline: none;
+            border-color: #38bdf8;
+        }
+
+        button {
+            width: 100%;
+            margin-top: 1.4rem;
+            padding: 0.8rem;
+            background: #0284c7;
+            color: #ffffff;
+            border: none;
+            border-radius: 8px;
+            font-weight: 600;
+            font-size: 0.95rem;
+            cursor: pointer;
+            transition: background 0.15s ease;
+        }
+
+        button:hover {
+            background: #0369a1;
+        }
+
+        button:disabled {
+            background: #334155;
+            cursor: not-allowed;
+        }
+
+        pre {
+            background: #070b14;
+            border: 1px solid #1e293b;
+            padding: 0.85rem;
+            border-radius: 8px;
+            margin-top: 1.1rem;
+            font-size: 0.78rem;
+            color: #cbd5e1;
+            overflow-x: auto;
+            white-space: pre-wrap;
+            word-break: break-word;
+            max-height: 220px;
+        }
+
+        .ok {
+            color: #34d399;
+            border-color: #065f46;
+        }
+
+        .warn {
+            color: #fbbf24;
+            border-color: #78350f;
+        }
+
+        .err {
+            color: #f87171;
+            border-color: #7f1d1d;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="card">
+        <span class="badge">SRC Endpoint Client</span>
+        <h2>Enterprise File Transfer</h2>
+        <p class="sub">Files are routed through the Security Warden In-Line Proxy before reaching DEST.</p>
+
+        <label for="url">Security Warden Gateway URL</label>
+        <input id="url" type="text" />
+
+        <label for="srcIp">Source IP (Sender Device)</label>
+        <input id="srcIp" type="text" value="192.168.137.101" />
+
+        <label for="destIp">Destination IP (Target Server)</label>
+        <input id="destIp" type="text" value="10.0.0.10" />
+
+        <label for="fileInput">Choose File to Send</label>
+        <input id="fileInput" type="file" />
+
+        <button id="sendBtn" onclick="sendFile()">Send File Through Proxy</button>
+        <pre id="status">Ready to transfer...</pre>
+    </div>
+
+    <script>
+        (function initDefaults() {
+            const urlInput = document.getElementById("url");
+            const destInput = document.getElementById("destIp");
+            const origin = window.location.origin;
+
+            if (origin.startsWith("http://") || origin.startsWith("https://")) {
+                // When hosted on Vercel or Vite (:5173), route directly through /api/proxy/ingest
+                urlInput.value = origin + "/api/proxy/ingest";
+                if (window.location.hostname && window.location.hostname !== "localhost") {
+                    destInput.value = window.location.hostname.includes("vercel.app")
+                        ? "10.0.0.10"
+                        : window.location.hostname;
+                }
+            } else {
+                // Fallback when opened locally via file://
+                urlInput.value = "https://vercel.app";
+            }
+        })();
+
+        async function sendFile() {
+            const file = document.getElementById("fileInput").files[0];
+            const status = document.getElementById("status");
+            const btn = document.getElementById("sendBtn");
+
+            if (!file) {
+                status.className = "warn";
+                status.textContent = "Please choose a file first.";
+                return;
+            }
+
+            btn.disabled = true;
+            status.className = "";
+            status.textContent = "Transmitting file to Security Warden Proxy...";
+
+            const formData = new FormData();
+            formData.append("file", file);
+            formData.append("src_ip", document.getElementById("srcIp").value.trim());
+            formData.append("dest_ip", document.getElementById("destIp").value.trim());
+
+            try {
+                const res = await fetch(document.getElementById("url").value.trim(), {
+                    method: "POST",
+                    body: formData,
+                });
+                const data = await res.json();
+
+                if (res.status === 403) {
+                    status.className = "err";
+                } else if (data.decision_status === "PENDING" || data.risk_level === "HIGH" || data.risk_level === "CRITICAL") {
+                    status.className = "warn";
+                } else if (res.ok) {
+                    status.className = "ok";
+                } else {
+                    status.className = "err";
+                }
+
+                status.textContent = `HTTP ${res.status}:\n` + JSON.stringify(data, null, 2);
+            } catch (err) {
+                status.className = "err";
+                status.textContent = "Network Error: " + err.message;
+            } finally {
+                btn.disabled = false;
+            }
+        }
+    </script>
+</body>
+
+</html>
