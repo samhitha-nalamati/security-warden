@@ -9,6 +9,7 @@ __pycache__/
 # Build outputs
 dist/
 build/
+*.tsbuildinfo
 
 # Environment & Secrets
 .env
